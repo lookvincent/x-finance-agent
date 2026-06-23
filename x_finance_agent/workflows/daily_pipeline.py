@@ -18,6 +18,7 @@ class DailyPipeline:
         ingestion_store=None,
         event_store=None,
         session=None,
+        comments_limit: int = 20,
     ) -> None:  # noqa: ANN001
         self._collector = collector
         self._filter_agent = filter_agent
@@ -27,6 +28,7 @@ class DailyPipeline:
         self._ingestion_store = ingestion_store
         self._event_store = event_store
         self._session = session
+        self._comments_limit = comments_limit
 
     async def run(self, report_date: date) -> Path:
         collected = []
@@ -95,5 +97,5 @@ class DailyPipeline:
         status_url = getattr(post, "status_url", None)
         if not callable(collect_comments) or not status_url:
             return []
-        comments = await collect_comments(status_url, limit=20)
+        comments = await collect_comments(status_url, limit=self._comments_limit)
         return [comment.model_dump() for comment in comments]

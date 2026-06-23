@@ -68,6 +68,7 @@ Set at least:
 
 - `DATABASE_URL`
 - `OPENAI_API_KEY`
+- `X_CDP_ENDPOINT`
 - `X_USER_DATA_DIR`
 - `REPORTS_DIR`
 
@@ -87,6 +88,14 @@ python -m pytest -v
 
 ```bash
 uvicorn x_finance_agent.main:app --reload
+```
+
+### 7. Run one collection cycle against an already logged-in Chrome
+
+Start Chrome with remote debugging enabled, make sure X is already logged in, then run:
+
+```bash
+python -m x_finance_agent.scripts.collect_once
 ```
 
 ## Repository Layout
@@ -118,4 +127,3 @@ Issues and pull requests are welcome. Please keep changes focused, covered by te
 ## License
 
 MIT. See [LICENSE](LICENSE).
-

@@ -75,6 +75,7 @@ copy .env.example .env
 
 - `DATABASE_URL`
 - `OPENAI_API_KEY`
+- `X_CDP_ENDPOINT`
 - `X_USER_DATA_DIR`
 - `REPORTS_DIR`
 
@@ -94,6 +95,14 @@ python -m pytest -v
 
 ```bash
 uvicorn x_finance_agent.main:app --reload
+```
+
+### 7. 连接已登录的 Chrome 执行一次采集
+
+先用 remote debugging 模式启动 Chrome，并保证 X 已登录，然后执行：
+
+```bash
+python -m x_finance_agent.scripts.collect_once
 ```
 
 ## 仓库结构
@@ -125,4 +134,3 @@ alembic/
 ## 许可证
 
 MIT，见 [LICENSE](LICENSE)。
-
