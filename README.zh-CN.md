@@ -105,6 +105,16 @@ uvicorn x_finance_agent.main:app --reload
 python -m x_finance_agent.scripts.collect_once
 ```
 
+### 8. 在正式采集前检查 CDP 连接是否可用
+
+如果你想先确认 agent 能否看到当前已经登录的 Chrome 和已有的 X 页面，可以先执行：
+
+```bash
+python -m x_finance_agent.scripts.check_cdp
+```
+
+如果采集连续失败，collector 会把诊断截图写入 `X_DIAGNOSTICS_DIR`。
+
 ## 仓库结构
 
 ```text

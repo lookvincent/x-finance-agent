@@ -98,6 +98,16 @@ Start Chrome with remote debugging enabled, make sure X is already logged in, th
 python -m x_finance_agent.scripts.collect_once
 ```
 
+### 8. Verify CDP connectivity before collection
+
+If you want to confirm that the agent can see your already logged-in Chrome and existing X tabs before running a full collection:
+
+```bash
+python -m x_finance_agent.scripts.check_cdp
+```
+
+If collection fails repeatedly, the collector can write diagnostic screenshots into `X_DIAGNOSTICS_DIR`.
+
 ## Repository Layout
 
 ```text
