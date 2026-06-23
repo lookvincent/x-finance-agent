@@ -1,0 +1,78 @@
+from datetime import date, datetime
+from pathlib import Path
+
+import pytest
+
+from x_finance_agent.collector.types import CollectedPost, TimelineSource
+from x_finance_agent.workflows.daily_pipeline import DailyPipeline
+
+
+class FakeCollector:
+    async def collect_source(self, source: TimelineSource, limit: int = 20):  # noqa: ANN001
+        return [
+            CollectedPost(
+                source_tab=source,
+                post_id="19001",
+                author_handle="macro_view",
+                author_name="Macro View",
+                content_text="Fed cut odds rise. $QQQ",
+                posted_at=datetime(2026, 6, 23, 7, 30),
+                captured_at=datetime(2026, 6, 23, 8, 0),
+                metrics={"like_count": 20},
+                urls=[],
+                media=[],
+            )
+        ]
+
+
+class FakeFilterAgent:
+    async def classify(self, normalized_post):  # noqa: ANN001
+        from x_finance_agent.filtering.schemas import FilterDecision
+
+        return FilterDecision(
+            is_finance=True,
+            asset_classes=["US_STOCK"],
+            tickers=["QQQ"],
+            finance_score=88,
+            signal_score=80,
+            noise_score=10,
+            reason_tags=["macro"],
+        )
+
+
+class FakeExtractor:
+    async def extract(self, normalized_post, decision, comments):  # noqa: ANN001
+        from x_finance_agent.extraction.schemas import ExtractedEvent
+
+        return ExtractedEvent(
+            event_title="Fed cut odds rise",
+            event_type="macro",
+            tickers=["QQQ"],
+            stance="bullish",
+            thesis="Cuts support growth assets",
+            logic_chain=["inflation cools"],
+            confidence=0.8,
+        )
+
+
+class FakeCommentAnalyzer:
+    async def analyze(self, post_text, comments):  # noqa: ANN001
+        from x_finance_agent.extraction.schemas import CommentAnalysis
+
+        return CommentAnalysis(consensus="none")
+
+
+@pytest.mark.asyncio
+async def test_daily_pipeline_writes_digest_file(tmp_path: Path) -> None:
+    pipeline = DailyPipeline(
+        collector=FakeCollector(),
+        filter_agent=FakeFilterAgent(),
+        extractor=FakeExtractor(),
+        comment_analyzer=FakeCommentAnalyzer(),
+        reports_dir=tmp_path,
+    )
+
+    report_path = await pipeline.run(report_date=date(2026, 6, 23))
+
+    assert report_path.name == "2026-06-23-x-finance-digest.md"
+    assert report_path.read_text(encoding="utf-8").startswith("# X 金融日报")

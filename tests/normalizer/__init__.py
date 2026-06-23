@@ -1,0 +1,2 @@
+"""Normalizer tests."""
+
