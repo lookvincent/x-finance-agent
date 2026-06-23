@@ -56,11 +56,14 @@ class DailyPipeline:
             if dedupe_key in seen_dedupe_keys:
                 continue
             seen_dedupe_keys.add(dedupe_key)
-            comment_analysis = await self._comment_analyzer.analyze(post.content_text, [])
+            collected_comments = await self._collect_comments_for_post(post)
+            comment_texts = [comment["content_text"] for comment in collected_comments]
+            comment_analysis = await self._comment_analyzer.analyze(post.content_text, comment_texts)
             event = await self._extractor.extract(
                 normalized,
                 decision,
-                [{"comment_id": "synthetic", "content_text": point} for point in comment_analysis.top_supporting_points],
+                collected_comments
+                or [{"comment_id": "synthetic", "content_text": point} for point in comment_analysis.top_supporting_points],
             )
             events.append(event)
             if (
@@ -86,3 +89,11 @@ class DailyPipeline:
                 meta_json={"event_count": len(events)},
             )
         return write_markdown_report(report_date, markdown, self._reports_dir)
+
+    async def _collect_comments_for_post(self, post) -> list[dict[str, object]]:  # noqa: ANN001
+        collect_comments = getattr(self._collector, "collect_comments", None)
+        status_url = getattr(post, "status_url", None)
+        if not callable(collect_comments) or not status_url:
+            return []
+        comments = await collect_comments(status_url, limit=20)
+        return [comment.model_dump() for comment in comments]

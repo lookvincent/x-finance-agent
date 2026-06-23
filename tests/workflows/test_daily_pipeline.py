@@ -5,6 +5,7 @@ import pytest
 from sqlalchemy import func, select
 
 from x_finance_agent.collector.types import CollectedPost, TimelineSource
+from x_finance_agent.collector.types import CollectedComment
 from x_finance_agent.models.digest import Digest
 from x_finance_agent.models.event import Event
 from x_finance_agent.models.filter_result import FilterResult
@@ -142,3 +143,102 @@ async def test_daily_pipeline_persists_single_event_and_digest_record_for_duplic
     assert digest is not None
     assert digest.digest_date == "2026-06-23"
     assert "Fed cut odds rise" in digest.content_markdown
+
+
+class CommentAwareCollector(FakeCollector):
+    def __init__(self) -> None:
+        self.comment_calls: list[tuple[str, int]] = []
+
+    async def collect_source(self, source: TimelineSource, limit: int = 20):  # noqa: ANN001
+        return [
+            CollectedPost(
+                source_tab=source,
+                post_id="19001",
+                status_url="https://x.com/macro_view/status/19001",
+                author_handle="macro_view",
+                author_name="Macro View",
+                content_text="Fed cut odds rise. $QQQ",
+                posted_at=datetime(2026, 6, 23, 7, 30),
+                captured_at=datetime(2026, 6, 23, 8, 0),
+                metrics={"like_count": 20},
+                urls=[],
+                media=[],
+            )
+        ]
+
+    async def collect_comments(self, status_url: str, limit: int = 20):  # noqa: ANN001
+        self.comment_calls.append((status_url, limit))
+        return [
+            CollectedComment(
+                comment_id="29001",
+                status_url="https://x.com/commenter/status/29001",
+                author_handle="commenter",
+                author_name="Commenter",
+                content_text="This lines up with recent CPI prints",
+                posted_at=datetime(2026, 6, 23, 7, 45),
+                captured_at=datetime(2026, 6, 23, 8, 0),
+                metrics={"like_count": 2},
+            )
+        ]
+
+
+class SpyCommentAnalyzer:
+    def __init__(self) -> None:
+        self.received_comments: list[str] | None = None
+
+    async def analyze(self, post_text, comments):  # noqa: ANN001
+        from x_finance_agent.extraction.schemas import CommentAnalysis
+
+        self.received_comments = comments
+        return CommentAnalysis(consensus="mixed", top_supporting_points=comments)
+
+
+class SpyExtractor:
+    def __init__(self) -> None:
+        self.received_comments: list[dict[str, object]] | None = None
+
+    async def extract(self, normalized_post, decision, comments):  # noqa: ANN001
+        from x_finance_agent.extraction.schemas import ExtractedEvent
+
+        self.received_comments = comments
+        return ExtractedEvent(
+            event_title="Fed cut odds rise",
+            event_type="macro",
+            tickers=["QQQ"],
+            stance="bullish",
+            thesis="Cuts support growth assets",
+            logic_chain=["inflation cools"],
+            confidence=0.8,
+        )
+
+
+@pytest.mark.asyncio
+async def test_daily_pipeline_uses_collector_comments_when_available(tmp_path: Path) -> None:
+    collector = CommentAwareCollector()
+    comment_analyzer = SpyCommentAnalyzer()
+    extractor = SpyExtractor()
+    pipeline = DailyPipeline(
+        collector=collector,
+        filter_agent=FakeFilterAgent(),
+        extractor=extractor,
+        comment_analyzer=comment_analyzer,
+        reports_dir=tmp_path,
+    )
+
+    await pipeline.run(report_date=date(2026, 6, 23))
+
+    assert collector.comment_calls == [("https://x.com/macro_view/status/19001", 20)]
+    assert comment_analyzer.received_comments == ["This lines up with recent CPI prints"]
+    assert extractor.received_comments == [
+        {
+            "platform": "x",
+            "comment_id": "29001",
+            "status_url": "https://x.com/commenter/status/29001",
+            "author_handle": "commenter",
+            "author_name": "Commenter",
+            "content_text": "This lines up with recent CPI prints",
+            "posted_at": datetime(2026, 6, 23, 7, 45),
+            "captured_at": datetime(2026, 6, 23, 8, 0),
+            "metrics": {"like_count": 2},
+        }
+    ]
