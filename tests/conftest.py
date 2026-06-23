@@ -10,6 +10,8 @@ TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
 @pytest.fixture
 async def db_session() -> AsyncIterator[AsyncSession]:
     from x_finance_agent.models.base import Base
+    from x_finance_agent.models.digest import Digest
+    from x_finance_agent.models.event import Event
     from x_finance_agent.models.filter_result import FilterResult
     from x_finance_agent.models.normalized_post import NormalizedPost
     from x_finance_agent.models.raw_comment import RawComment
@@ -21,6 +23,8 @@ async def db_session() -> AsyncIterator[AsyncSession]:
             lambda sync_conn: Base.metadata.drop_all(
                 sync_conn,
                 tables=[
+                    Digest.__table__,
+                    Event.__table__,
                     FilterResult.__table__,
                     NormalizedPost.__table__,
                     RawComment.__table__,
@@ -36,6 +40,8 @@ async def db_session() -> AsyncIterator[AsyncSession]:
                     NormalizedPost.__table__,
                     RawComment.__table__,
                     FilterResult.__table__,
+                    Event.__table__,
+                    Digest.__table__,
                 ],
             )
         )
@@ -43,4 +49,3 @@ async def db_session() -> AsyncIterator[AsyncSession]:
     async with session_factory() as session:
         yield session
     await engine.dispose()
-

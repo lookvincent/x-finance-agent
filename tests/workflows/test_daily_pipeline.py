@@ -2,8 +2,16 @@ from datetime import date, datetime
 from pathlib import Path
 
 import pytest
+from sqlalchemy import func, select
 
 from x_finance_agent.collector.types import CollectedPost, TimelineSource
+from x_finance_agent.models.digest import Digest
+from x_finance_agent.models.event import Event
+from x_finance_agent.models.filter_result import FilterResult
+from x_finance_agent.models.normalized_post import NormalizedPost
+from x_finance_agent.models.raw_post import RawPost
+from x_finance_agent.persistence.event_store import EventStore
+from x_finance_agent.persistence.ingestion_store import IngestionStore
 from x_finance_agent.workflows.daily_pipeline import DailyPipeline
 
 
@@ -76,3 +84,61 @@ async def test_daily_pipeline_writes_digest_file(tmp_path: Path) -> None:
 
     assert report_path.name == "2026-06-23-x-finance-digest.md"
     assert report_path.read_text(encoding="utf-8").startswith("# X 金融日报")
+
+
+@pytest.mark.asyncio
+async def test_daily_pipeline_persists_deduped_posts_and_filter_results(
+    tmp_path: Path,
+    db_session,
+) -> None:
+    pipeline = DailyPipeline(
+        collector=FakeCollector(),
+        filter_agent=FakeFilterAgent(),
+        extractor=FakeExtractor(),
+        comment_analyzer=FakeCommentAnalyzer(),
+        reports_dir=tmp_path,
+        ingestion_store=IngestionStore(),
+        event_store=EventStore(),
+        session=db_session,
+    )
+
+    await pipeline.run(report_date=date(2026, 6, 23))
+    await db_session.commit()
+
+    raw_posts = await db_session.scalar(select(func.count()).select_from(RawPost))
+    normalized_posts = await db_session.scalar(select(func.count()).select_from(NormalizedPost))
+    filter_results = await db_session.scalar(select(func.count()).select_from(FilterResult))
+
+    assert raw_posts == 1
+    assert normalized_posts == 1
+    assert filter_results == 1
+
+
+@pytest.mark.asyncio
+async def test_daily_pipeline_persists_single_event_and_digest_record_for_duplicate_inputs(
+    tmp_path: Path,
+    db_session,
+) -> None:
+    pipeline = DailyPipeline(
+        collector=FakeCollector(),
+        filter_agent=FakeFilterAgent(),
+        extractor=FakeExtractor(),
+        comment_analyzer=FakeCommentAnalyzer(),
+        reports_dir=tmp_path,
+        ingestion_store=IngestionStore(),
+        event_store=EventStore(),
+        session=db_session,
+    )
+
+    await pipeline.run(report_date=date(2026, 6, 23))
+    await db_session.commit()
+
+    event_count = await db_session.scalar(select(func.count()).select_from(Event))
+    digest_count = await db_session.scalar(select(func.count()).select_from(Digest))
+    digest = await db_session.scalar(select(Digest))
+
+    assert event_count == 1
+    assert digest_count == 1
+    assert digest is not None
+    assert digest.digest_date == "2026-06-23"
+    assert "Fed cut odds rise" in digest.content_markdown

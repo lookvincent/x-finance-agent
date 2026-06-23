@@ -58,6 +58,7 @@ def upgrade() -> None:
         sa.Column("tickers_json", sa.JSON(), nullable=False),
         sa.Column("reason_tags", sa.JSON(), nullable=False),
         sa.Column("model_version", sa.String(length=50), nullable=False),
+        sa.UniqueConstraint("normalized_post_id", name="uq_filter_results_normalized_post_id"),
     )
 
 
@@ -66,4 +67,3 @@ def downgrade() -> None:
     op.drop_table("raw_comments")
     op.drop_table("normalized_posts")
     op.drop_table("raw_posts")
-
